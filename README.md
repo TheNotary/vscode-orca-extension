@@ -1,5 +1,7 @@
 # Orca Slicer Extension
 
+Note: This is an experiment designed to support my needs to review my slicer setting (Orca) as code.  If you think this is handy and worth someone's deliberate attention, please feel free to drop an issue here or search one on Orca.
+
 If you work through Orca via the terminal and VS Code, you may find this extension interesting.
 
 
