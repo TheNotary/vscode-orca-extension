@@ -12,6 +12,7 @@ If you work through Orca via the terminal and VS Code, you may find this extensi
 - [x] Show invalid entries in the profile's JSON via Squigglie line, mouse over for linting error
 - [x] Show depricated attributes with migration notes
 - [x] Double-click an STL to open via `orca-slicer`
+- [x] Autocomplete
 
 ### Packages
 
@@ -47,3 +48,12 @@ The workflow needs this setup:
 
 If one registry fails, fix its setup and re-run only that job.
 
+
+## Install From Source
+
+```ps1
+npm run build
+npm run package -w extension
+
+code-oss --install-extension ".\extension\orca-lint-vscode-0.1.1.vsix" --force
+```
