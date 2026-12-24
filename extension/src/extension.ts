@@ -118,6 +118,54 @@ export function activate(context: vscode.ExtensionContext): void {
       },
     }),
 
+        vscode.languages.registerCompletionItemProvider(
+          SELECTOR,
+          {
+            async provideCompletionItems(document, position) {
+              if (!isPreset(document)) {
+                return undefined;
+              }
+
+              const line = document.lineAt(position.line).text;
+              const beforeCursor = line.slice(0, position.character);
+              const match = beforeCursor.match(/^\s*"([^"\n]*)$/);
+              if (!match) {
+                return undefined;
+              }
+
+              const preset = parsePreset(document.getText());
+              if (!preset.type) {
+                return undefined;
+              }
+
+              const fragment = match[1]!;
+              const fragmentStart = position.character - fragment.length;
+              const range = new vscode.Range(
+                position.line,
+                fragmentStart,
+                position.line,
+                position.character,
+              );
+              const query = fragment.toLowerCase();
+              const current = await getSchema();
+              return current
+                .settingKeys(preset.type)
+                .filter((key) => key.toLowerCase().includes(query))
+                .map((key) => {
+                  const item = new vscode.CompletionItem(key, vscode.CompletionItemKind.Property);
+                  item.range = range;
+                  item.insertText = key;
+                  const description = current.setting(preset.type!, key)?.markdownDescription;
+                  if (description) {
+                    item.documentation = new vscode.MarkdownString(description);
+                  }
+                  return item;
+                });
+            },
+          },
+          '"',
+        ),
+
     vscode.languages.registerCodeActionsProvider(
       SELECTOR,
       {

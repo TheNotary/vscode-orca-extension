@@ -2,6 +2,7 @@ import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import {
   canRunFakeSlicer,
+  completions,
   fixture,
   hover,
   open,
@@ -65,6 +66,33 @@ describe('in a trusted workspace', () => {
     assert.match(await hover(document, '"ironing_angle"'), /angle of ironing lines/);
     assert.match(await hover(document, '"wall_filament"'), /Deprecated/);
     assert.equal(await hover(document, '"thick"'), '');
+  });
+
+  it('suggests matching settings while entering a key', async () => {
+    const document = await open('orca-process.json');
+    const key = '"layer_height"';
+    const keyStart = document.getText().indexOf(key);
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(
+      document.uri,
+      new vscode.Range(document.positionAt(keyStart + 1), document.positionAt(keyStart + 1 + 'layer_height'.length)),
+      'temp',
+    );
+    await vscode.workspace.applyEdit(edit);
+
+    const position = document.positionAt(keyStart + 1 + 'temp'.length);
+    const items = await completions(document, position);
+    const labels = items.map(({ label }) => (typeof label === 'string' ? label : label.label));
+
+    assert.ok(labels.includes('standby_temperature_delta'));
+    const filamentTemperature = items.find(
+      ({ label }) =>
+        (typeof label === 'string' ? label : label.label) ===
+        'filament_preheat_temperature_delta',
+    );
+    assert.ok(filamentTemperature);
+    assert.ok(filamentTemperature.range instanceof vscode.Range);
+    assert.equal(document.getText(filamentTemperature.range), 'temp');
   });
 
   it('offers a quick fix for one problem', async () => {

@@ -49,6 +49,16 @@ export async function hover(document: vscode.TextDocument, text: string): Promis
     .join('\n');
 }
 
+export async function completions(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): Promise<vscode.CompletionItem[]> {
+  const result = await vscode.commands.executeCommand<
+    vscode.CompletionList | vscode.CompletionItem[] | undefined
+  >('vscode.executeCompletionItemProvider', document.uri, position);
+  return result instanceof vscode.CompletionList ? result.items : (result ?? []);
+}
+
 export function slicerRuns(): string[][] {
   try {
     return readFileSync(process.env.ORCA_LINT_SLICER_LOG!, 'utf8')
