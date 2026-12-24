@@ -38,7 +38,13 @@ On Linux without a display, run the extension tests with `xvfb-run -a npm test`.
 
 ### Releasing
 
-Set the same version in `orca-lint/package.json` and `extension/package.json`, run `npm install`, commit, and push a matching tag such as `v0.1.0`. The release workflow tests both packages, publishes the extension to the VS Code Marketplace and Open VSX, and stages `orca-lint` on npm. The npm version goes live once you approve it with 2FA, in the Staged Packages tab on npmjs.com.
+Push a semver tag such as `v0.1.0`:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The release workflow sets both package versions from the tag, tests both packages, publishes the extension to the VS Code Marketplace and Open VSX, and stages `orca-lint` on npm. The npm version goes live once you approve it with 2FA, in the Staged Packages tab on npmjs.com. Once the packages are built, the workflow commits the new version to `main`, so run `git pull` before working on the next change.
 
 The workflow needs this setup:
 

@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
@@ -16,15 +16,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check that the tag matches both package versions
+      - name: Set both package versions from the tag
         run: |
-          for package in orca-lint extension; do
-            version="v$(node -p "require('./$package/package.json').version")"
-            if [ "$version" != "$GITHUB_REF_NAME" ]; then
-              echo "::error::$package is at $version, but the tag is $GITHUB_REF_NAME"
-              exit 1
-            fi
-          done
+          npm pkg set version="${GITHUB_REF_NAME#v}" --workspaces
+          npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
@@ -38,6 +33,32 @@ jobs:
           name: release
           path: release/
           if-no-files-found: error
+
+  # Records the released version on main, so that the repository matches what was published.
+  bump-version:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          npm pkg set version="${GITHUB_REF_NAME#v}" --workspaces
+          npm install --package-lock-only --ignore-scripts
+          if git diff --quiet; then
+            echo "main is already at $GITHUB_REF_NAME"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "bumps version to ${GITHUB_REF_NAME#v}"
+          git push origin main
 
   # Each registry has its own job, so that one that fails can be run again on its own.
   npm:
