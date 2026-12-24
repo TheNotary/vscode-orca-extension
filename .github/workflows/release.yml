@@ -54,7 +54,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: release
-      - run: npm publish ./orca-lint-*.tgz
+      # Staged publishing needs npm 11.15 or later, which Node does not always come with.
+      - run: npm install --global npm@11.21.3
+      # The version goes live when a maintainer approves it on npmjs.com.
+      - run: npm stage publish ./orca-lint-*.tgz
 
   marketplace:
     needs: package

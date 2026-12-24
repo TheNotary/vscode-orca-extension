@@ -2,6 +2,7 @@
   "name": "vscode-orca-extension",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "engines": {
     "node": ">=24.5"
   },

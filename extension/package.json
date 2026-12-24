@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "publisher": "thenotary",
   "private": true,
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TheNotary/vscode-orca-extension.git",
