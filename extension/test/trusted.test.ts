@@ -79,7 +79,7 @@ describe('in a trusted workspace', () => {
     const action = actions.find(({ title }) => title === 'Fix "wall_filament"');
     assert.ok(action?.edit);
     await vscode.workspace.applyEdit(action.edit);
-    assert.match(document.getText(), /"outer_wall_filament_id": "0",\n {4}"ironing_angle": "-1"/);
+    assert.match(document.getText(), /"outer_wall_filament_id": "0",\r?\n {4}"ironing_angle": "-1"/);
   });
 
   for (const [name, run] of [

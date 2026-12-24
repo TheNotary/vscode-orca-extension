@@ -2,7 +2,7 @@
   "name": "orca-lint-vscode",
   "displayName": "Orca Lint",
   "description": "Lints, explains and fixes OrcaSlicer preset files, and opens STL files in OrcaSlicer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "thenotary",
   "private": true,
   "license": "MIT",
@@ -110,7 +110,7 @@
     "build": "node esbuild.mjs && node ../scripts/copy-schema.mjs dist/orca-schema.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "npm run build && vscode-test",
-    "package": "npm run build && vsce package --no-dependencies --skip-license"
+    "package": "npm run build && vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

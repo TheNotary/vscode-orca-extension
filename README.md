@@ -39,17 +39,11 @@ On Linux without a display, run the extension tests with `xvfb-run -a npm test`.
 
 Set the same version in `orca-lint/package.json` and `extension/package.json`, run `npm install`, commit, and push a matching tag such as `v0.1.0`. The release workflow tests both packages, publishes the extension to the VS Code Marketplace and Open VSX, and stages `orca-lint` on npm. The npm version goes live once you approve it with 2FA, in the Staged Packages tab on npmjs.com.
 
-Before the first release:
+The workflow needs this setup:
 
-1. Add a `LICENSE` file.
-2. npm: stage the first version by hand, then approve it on npmjs.com. This needs npm 11.15 or later, which `npx` provides here:
+- npm: this repository and `release.yml` as a trusted publisher in the package's settings, without allowing `npm publish`.
+- VS Code Marketplace: the publisher `thenotary`, with a Trusted Publishing policy for `release.yml`.
+- Open VSX: the namespace `thenotary`, and an access token stored as the repository secret `OVSX_PAT`.
 
-   ```
-   cd orca-lint
-   npx npm@11 stage publish
-   ```
-
-   Then add this repository and `release.yml` as a trusted publisher in the package's settings, without allowing `npm publish`. Release within 2 days, before the unused trusted publisher expires. Use a later version for the first tag, because npm does not accept the same version twice.
-3. VS Code Marketplace: create the publisher `thenotary`, or change `publisher` in `extension/package.json`, and add a Trusted Publishing policy for `release.yml`.
-4. Open VSX: create the same namespace and store an access token as the repository secret `OVSX_PAT`.
+If one registry fails, fix its setup and re-run only that job.
 
