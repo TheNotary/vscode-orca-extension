@@ -2,7 +2,7 @@
   "name": "orca-lint-vscode",
   "displayName": "Orca Lint",
   "description": "Lints, explains and fixes OrcaSlicer preset files, and opens STL files in OrcaSlicer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "thenotary",
   "private": true,
   "license": "MIT",
