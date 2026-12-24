@@ -1,0 +1,8 @@
+{
+    "type": "process",
+    "name": "Fixture",
+    "layer_height": "thick",
+    "wall_filament": "1",
+    "ironing_angle": "-1",
+    "made_up": "1"
+}

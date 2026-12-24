@@ -1,0 +1,126 @@
+{
+  "name": "orca-lint-vscode",
+  "displayName": "Orca Lint",
+  "description": "Lints, explains and fixes OrcaSlicer preset files, and opens STL files in OrcaSlicer",
+  "version": "0.1.0",
+  "publisher": "thenotary",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TheNotary/vscode-orca-extension.git",
+    "directory": "extension"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:json",
+    "onLanguage:jsonc"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "OrcaSlicer is never launched from an untrusted workspace. Linting uses a cached or bundled schema.",
+      "restrictedConfigurations": [
+        "orcaLint.slicerPath"
+      ]
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Orca Lint",
+      "properties": {
+        "orcaLint.include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/orca-*.json",
+            "**/mat-*.json"
+          ],
+          "description": "Glob patterns of the files to treat as OrcaSlicer presets.",
+          "scope": "resource"
+        },
+        "orcaLint.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/node_modules/**",
+            "**/orca-schema.json"
+          ],
+          "description": "Glob patterns of files that are never treated as OrcaSlicer presets.",
+          "scope": "resource"
+        },
+        "orcaLint.slicerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the OrcaSlicer executable. When empty, orca-slicer is looked up on the PATH and in the default install locations.",
+          "scope": "machine"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "orcaLint.fixAll",
+        "title": "Fix All Fixable Problems",
+        "category": "Orca Lint"
+      },
+      {
+        "command": "orcaLint.refreshSchema",
+        "title": "Refresh Schema from OrcaSlicer",
+        "category": "Orca Lint",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "orcaLint.openInSlicer",
+        "title": "Open in OrcaSlicer",
+        "category": "Orca Lint",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "orcaLint.openInSlicer",
+          "when": "false"
+        }
+      ]
+    },
+    "customEditors": [
+      {
+        "viewType": "orcaLint.stl",
+        "displayName": "OrcaSlicer STL",
+        "selector": [
+          {
+            "filenamePattern": "*.stl"
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs && node ../scripts/copy-schema.mjs dist/orca-schema.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run build && vscode-test",
+    "package": "npm run build && vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "orca-lint": "^0.1.0",
+    "ovsx": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

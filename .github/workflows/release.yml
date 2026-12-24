@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check that the tag matches both package versions
+        run: |
+          for package in orca-lint extension; do
+            version="v$(node -p "require('./$package/package.json').version")"
+            if [ "$version" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::$package is at $version, but the tag is $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: xvfb-run -a npm test
+      - run: |
+          mkdir release
+          npm pack -w orca-lint --pack-destination release
+          npm run package -w extension -- --out ../release/orca-lint.vsix
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  # Each registry has its own job, so that one that fails can be run again on its own.
+  npm:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: npm publish ./orca-lint-*.tgz
+
+  marketplace:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: npx vsce publish --oidc --packagePath orca-lint.vsix
+
+  open-vsx:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: npx ovsx publish --packagePath orca-lint.vsix
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

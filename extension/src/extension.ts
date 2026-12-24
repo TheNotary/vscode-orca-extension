@@ -1,0 +1,240 @@
+import { fixEdits, lint, loadSchema, parsePreset, type OrcaSchema, type TextEdit } from 'orca-lint';
+import * as vscode from 'vscode';
+import { openInSlicer, StlEditorProvider } from './stl.js';
+
+const SOURCE = 'orca-lint';
+const LINT_DELAY_MS = 200;
+const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append('orcaLint');
+const SELECTOR: vscode.DocumentSelector = [{ language: 'json' }, { language: 'jsonc' }];
+
+export function activate(context: vscode.ExtensionContext): void {
+  const diagnostics = vscode.languages.createDiagnosticCollection(SOURCE);
+  const timers = new Map<string, NodeJS.Timeout>();
+  const shownWarnings = new Set<string>();
+  let schema: Promise<OrcaSchema> | undefined;
+
+  async function load(refresh: boolean): Promise<OrcaSchema> {
+    const result = await loadSchema({
+      bundledSchemaPath: context.asAbsolutePath('dist/orca-schema.json'),
+      cacheDir: vscode.Uri.joinPath(context.globalStorageUri, 'schemas').fsPath,
+      slicerPath: slicerPath(),
+      allowLaunch: vscode.workspace.isTrusted,
+      refresh,
+    });
+    if (result.warning && (refresh || !shownWarnings.has(result.warning))) {
+      shownWarnings.add(result.warning);
+      void vscode.window.showWarningMessage(result.warning);
+    } else if (refresh) {
+      void vscode.window.showInformationMessage(
+        `Orca Lint now uses the schema of OrcaSlicer ${result.schema.appVersion}.`,
+      );
+    }
+    return result.schema;
+  }
+
+  /** The schema is loaded when the first preset is opened, because that can start OrcaSlicer. */
+  function getSchema(): Promise<OrcaSchema> {
+    schema ??= load(false);
+    return schema;
+  }
+
+  async function reload(refresh: boolean): Promise<void> {
+    schema = load(refresh);
+    await schema;
+    await Promise.all(vscode.workspace.textDocuments.map(update));
+  }
+
+  async function update(document: vscode.TextDocument): Promise<void> {
+    if (!isPreset(document)) {
+      diagnostics.delete(document.uri);
+      return;
+    }
+    const { version } = document;
+    const current = await getSchema();
+    // A newer version of the document has its own update on the way.
+    if (document.isClosed || document.version !== version) {
+      return;
+    }
+    diagnostics.set(document.uri, toDiagnostics(document, current));
+  }
+
+  function schedule(document: vscode.TextDocument): void {
+    const key = document.uri.toString();
+    clearTimeout(timers.get(key));
+    timers.set(
+      key,
+      setTimeout(() => {
+        timers.delete(key);
+        void update(document);
+      }, LINT_DELAY_MS),
+    );
+  }
+
+  context.subscriptions.push(
+    diagnostics,
+    { dispose: () => timers.forEach((timer) => clearTimeout(timer)) },
+
+    vscode.workspace.onDidOpenTextDocument(update),
+    vscode.workspace.onDidChangeTextDocument(({ document }) => schedule(document)),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      const key = document.uri.toString();
+      clearTimeout(timers.get(key));
+      timers.delete(key);
+      diagnostics.delete(document.uri);
+    }),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration('orcaLint.slicerPath')) {
+        // Without a loaded schema there is nothing to replace yet.
+        if (schema) {
+          void reload(false);
+        }
+      } else if (event.affectsConfiguration('orcaLint')) {
+        vscode.workspace.textDocuments.forEach((document) => void update(document));
+      }
+    }),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      if (schema) {
+        void reload(false);
+      }
+    }),
+
+    vscode.languages.registerHoverProvider(SELECTOR, {
+      async provideHover(document, position) {
+        if (!isPreset(document)) {
+          return undefined;
+        }
+        const offset = document.offsetAt(position);
+        const preset = parsePreset(document.getText());
+        const entry = preset.entries.find(
+          ({ keyNode }) => offset >= keyNode.offset && offset < keyNode.offset + keyNode.length,
+        );
+        const text = entry && (await getSchema()).describe(entry.key, preset.type);
+        return text === undefined
+          ? undefined
+          : new vscode.Hover(
+              new vscode.MarkdownString(text),
+              toRange(document, entry!.keyNode),
+            );
+      },
+    }),
+
+    vscode.languages.registerCodeActionsProvider(
+      SELECTOR,
+      {
+        async provideCodeActions(document, range, { only }) {
+          if (!isPreset(document)) {
+            return [];
+          }
+          const current = await getSchema();
+          const actions: vscode.CodeAction[] = [];
+
+          if (!only || only.contains(vscode.CodeActionKind.QuickFix)) {
+            const text = document.getText();
+            for (const problem of lint(text, current)) {
+              const problemRange = toRange(document, problem);
+              if (problem.fix && problemRange.intersection(range)) {
+                const action = new vscode.CodeAction(
+                  `Fix ${text.slice(problem.offset, problem.offset + problem.length)}`,
+                  vscode.CodeActionKind.QuickFix,
+                );
+                action.diagnostics = vscode.languages
+                  .getDiagnostics(document.uri)
+                  .filter((d) => d.source === SOURCE && d.range.isEqual(problemRange));
+                action.isPreferred = true;
+                action.edit = toWorkspaceEdit(document, problem.fix);
+                actions.push(action);
+              }
+            }
+          }
+
+          if (only?.contains(FIX_ALL)) {
+            const edits = fixEdits(document.getText(), current);
+            if (edits.length > 0) {
+              const action = new vscode.CodeAction('Fix all OrcaSlicer preset problems', FIX_ALL);
+              action.edit = toWorkspaceEdit(document, edits);
+              actions.push(action);
+            }
+          }
+          return actions;
+        },
+      },
+      { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix, FIX_ALL] },
+    ),
+
+    vscode.commands.registerCommand('orcaLint.fixAll', async () => {
+      const document = vscode.window.activeTextEditor?.document;
+      if (!document || !isPreset(document)) {
+        void vscode.window.showInformationMessage('Open an OrcaSlicer preset to fix it.');
+        return;
+      }
+      const current = await getSchema();
+      await vscode.workspace.applyEdit(
+        toWorkspaceEdit(document, fixEdits(document.getText(), current)),
+      );
+    }),
+    vscode.commands.registerCommand('orcaLint.refreshSchema', () => reload(true)),
+    vscode.commands.registerCommand('orcaLint.openInSlicer', (target: vscode.Uri | string) =>
+      openInSlicer(typeof target === 'string' ? vscode.Uri.parse(target, true) : target, slicerPath()),
+    ),
+    vscode.window.registerCustomEditorProvider(StlEditorProvider.viewType, new StlEditorProvider()),
+  );
+
+  vscode.workspace.textDocuments.forEach((document) => void update(document));
+}
+
+function slicerPath(): string | undefined {
+  return vscode.workspace.getConfiguration('orcaLint').get<string>('slicerPath') || undefined;
+}
+
+function isPreset(document: vscode.TextDocument): boolean {
+  if (vscode.languages.match(SELECTOR, document) === 0) {
+    return false;
+  }
+  const config = vscode.workspace.getConfiguration('orcaLint', document);
+  const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+  const matches = (globs: string[]) =>
+    globs.some(
+      (glob) =>
+        vscode.languages.match(
+          { pattern: folder ? new vscode.RelativePattern(folder, glob) : glob },
+          document,
+        ) > 0,
+    );
+  return matches(config.get<string[]>('include', [])) && !matches(config.get<string[]>('exclude', []));
+}
+
+function toDiagnostics(document: vscode.TextDocument, schema: OrcaSchema): vscode.Diagnostic[] {
+  return lint(document.getText(), schema)
+    // VS Code reports syntax errors in JSON files itself.
+    .filter(({ rule }) => rule !== 'syntax' || document.languageId !== 'json')
+    .map((problem) => {
+      const diagnostic = new vscode.Diagnostic(
+        toRange(document, problem),
+        problem.message,
+        problem.severity === 'error'
+          ? vscode.DiagnosticSeverity.Error
+          : vscode.DiagnosticSeverity.Warning,
+      );
+      diagnostic.source = SOURCE;
+      diagnostic.code = problem.rule;
+      if (problem.rule === 'deprecated-setting') {
+        diagnostic.tags = [vscode.DiagnosticTag.Deprecated];
+      }
+      return diagnostic;
+    });
+}
+
+function toWorkspaceEdit(document: vscode.TextDocument, edits: TextEdit[]): vscode.WorkspaceEdit {
+  const result = new vscode.WorkspaceEdit();
+  for (const edit of edits) {
+    result.replace(document.uri, toRange(document, edit), edit.text);
+  }
+  return result;
+}
+
+function toRange(
+  document: vscode.TextDocument,
+  { offset, length }: { offset: number; length: number },
+): vscode.Range {
+  return new vscode.Range(document.positionAt(offset), document.positionAt(offset + length));
+}

@@ -1,0 +1,17 @@
+{
+  "name": "vscode-orca-extension",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.5"
+  },
+  "workspaces": [
+    "orca-lint",
+    "extension"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces"
+  }
+}
