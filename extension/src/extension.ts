@@ -18,6 +18,7 @@ const SELECTOR: vscode.DocumentSelector = [{ language: 'json' }, { language: 'js
 
 export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection(SOURCE);
+  const output = vscode.window.createOutputChannel('Orca Lint');
   const timers = new Map<string, NodeJS.Timeout>();
   const shownWarnings = new Set<string>();
   let schema: Promise<OrcaSchema> | undefined;
@@ -50,13 +51,18 @@ export function activate(context: vscode.ExtensionContext): void {
   async function lintOptions(document: vscode.TextDocument): Promise<LintOptions> {
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
     if (!folder) {
+      output.appendLine(`Config: none; ${document.uri.fsPath} is outside a workspace.`);
       return {};
     }
+    const configPath = vscode.Uri.joinPath(folder.uri, '.orcalintrc.json').fsPath;
+    output.appendLine(`Config: loading ${configPath}`);
     try {
       const config = await readConfig(folder.uri.fsPath);
+      output.appendLine(`Config: loaded ${configPath}; ignoreKeys=${JSON.stringify(config.ignoreKeys)}`);
       return { ignoreKeys: config.ignoreKeys };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      output.appendLine(`Config: failed to load ${configPath}; ${message}`);
       if (!shownWarnings.has(message)) {
         shownWarnings.add(message);
         void vscode.window.showWarningMessage(message);
@@ -76,13 +82,20 @@ export function activate(context: vscode.ExtensionContext): void {
       diagnostics.delete(document.uri);
       return;
     }
+    output.appendLine(`Preset: parsing and linting ${document.uri.fsPath}`);
     const { version } = document;
     const current = await getSchema();
     // A newer version of the document has its own update on the way.
     if (document.isClosed || document.version !== version) {
       return;
     }
-    diagnostics.set(document.uri, toDiagnostics(document, current, await lintOptions(document)));
+    const options = await lintOptions(document);
+    const found = toDiagnostics(document, current, options);
+    diagnostics.set(document.uri, found);
+    output.appendLine(
+      `Preset: completed ${document.uri.fsPath}; diagnostics=${found.length}; ` +
+        `rules=${found.map(({ code }) => String(code)).join(',') || 'none'}`,
+    );
   }
 
   function schedule(document: vscode.TextDocument): void {
@@ -102,6 +115,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     diagnostics,
+    output,
     configWatcher,
     { dispose: () => timers.forEach((timer) => clearTimeout(timer)) },
 

@@ -58,8 +58,8 @@ If one registry fails, fix its setup and re-run only that job.
 ## Install From Source
 
 ```ps1
-npm run build
+rm .\extension\ocra-lint-vscode-latest.vsix
 npm run package -w extension
 
-code-oss --install-extension ".\extension\orca-lint-vscode-0.1.1.vsix" --force
+code-oss --install-extension ".\extension\ocra-lint-vscode-latest.vsix" --force
 ```

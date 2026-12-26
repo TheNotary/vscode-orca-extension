@@ -13,6 +13,8 @@ To fix presets on save:
 "editor.codeActionsOnSave": { "source.fixAll.orcaLint": "explicit" }
 ```
 
+The extension writes configuration and preset linting details to the **Orca Lint** output channel. Use **View: Output**, then select **Orca Lint** to see the config path, loaded `ignoreKeys`, preset path, and diagnostic rules.
+
 ## Settings
 
 | Setting | Default | |

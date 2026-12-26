@@ -110,7 +110,7 @@
     "build": "node esbuild.mjs && node ../scripts/copy-schema.mjs dist/orca-schema.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "npm run build && vscode-test",
-    "package": "npm run build && vsce package --no-dependencies"
+    "package": "npm run build && vsce package --no-dependencies --out ocra-lint-vscode-latest.vsix"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
