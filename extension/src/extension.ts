@@ -1,4 +1,13 @@
-import { fixEdits, lint, loadSchema, parsePreset, type OrcaSchema, type TextEdit } from 'orca-lint';
+import {
+  fixEdits,
+  lint,
+  loadSchema,
+  parsePreset,
+  readConfig,
+  type LintOptions,
+  type OrcaSchema,
+  type TextEdit,
+} from 'orca-lint';
 import * as vscode from 'vscode';
 import { openInSlicer, StlEditorProvider } from './stl.js';
 
@@ -38,6 +47,24 @@ export function activate(context: vscode.ExtensionContext): void {
     return schema;
   }
 
+  async function lintOptions(document: vscode.TextDocument): Promise<LintOptions> {
+    const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+    if (!folder) {
+      return {};
+    }
+    try {
+      const config = await readConfig(folder.uri.fsPath);
+      return { ignoreKeys: config.ignoreKeys };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!shownWarnings.has(message)) {
+        shownWarnings.add(message);
+        void vscode.window.showWarningMessage(message);
+      }
+      return {};
+    }
+  }
+
   async function reload(refresh: boolean): Promise<void> {
     schema = load(refresh);
     await schema;
@@ -55,7 +82,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (document.isClosed || document.version !== version) {
       return;
     }
-    diagnostics.set(document.uri, toDiagnostics(document, current));
+    diagnostics.set(document.uri, toDiagnostics(document, current, await lintOptions(document)));
   }
 
   function schedule(document: vscode.TextDocument): void {
@@ -70,9 +97,17 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   }
 
+  const configWatcher = vscode.workspace.createFileSystemWatcher('**/.orcalintrc.json');
+  const refreshConfig = () => vscode.workspace.textDocuments.forEach((document) => void update(document));
+
   context.subscriptions.push(
     diagnostics,
+    configWatcher,
     { dispose: () => timers.forEach((timer) => clearTimeout(timer)) },
+
+    configWatcher.onDidCreate(refreshConfig),
+    configWatcher.onDidChange(refreshConfig),
+    configWatcher.onDidDelete(refreshConfig),
 
     vscode.workspace.onDidOpenTextDocument(update),
     vscode.workspace.onDidChangeTextDocument(({ document }) => schedule(document)),
@@ -178,7 +213,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
           if (!only || only.contains(vscode.CodeActionKind.QuickFix)) {
             const text = document.getText();
-            for (const problem of lint(text, current)) {
+            for (const problem of lint(text, current, await lintOptions(document))) {
               const problemRange = toRange(document, problem);
               if (problem.fix && problemRange.intersection(range)) {
                 const action = new vscode.CodeAction(
@@ -251,8 +286,12 @@ function isPreset(document: vscode.TextDocument): boolean {
   return matches(config.get<string[]>('include', [])) && !matches(config.get<string[]>('exclude', []));
 }
 
-function toDiagnostics(document: vscode.TextDocument, schema: OrcaSchema): vscode.Diagnostic[] {
-  return lint(document.getText(), schema)
+function toDiagnostics(
+  document: vscode.TextDocument,
+  schema: OrcaSchema,
+  options: LintOptions,
+): vscode.Diagnostic[] {
+  return lint(document.getText(), schema, options)
     // VS Code reports syntax errors in JSON files itself.
     .filter(({ rule }) => rule !== 'syntax' || document.languageId !== 'json')
     .map((problem) => {

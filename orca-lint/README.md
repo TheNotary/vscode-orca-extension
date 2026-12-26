@@ -40,6 +40,17 @@ The schema comes from the installed OrcaSlicer, through `orca-slicer --export-pr
 }
 ```
 
+Unknown preset keys can be allowed by exact name with `ignoreKeys`:
+
+```json
+{
+  "ignoreKeys": ["metadata"]
+}
+```
+
+The same project configuration is used by the VS Code extension. Ignored keys
+only skip the `unknown-setting` warning; other diagnostics still apply.
+
 ### Library
 
 ```js

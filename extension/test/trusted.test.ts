@@ -52,6 +52,18 @@ describe('in a trusted workspace', () => {
     await waitForRules(document.uri, []);
   });
 
+  it('ignores configured custom keys in a filament preset', async () => {
+    const document = await open('orca-filament.json');
+    const config = fixture('.orcalintrc.json');
+    await vscode.workspace.fs.writeFile(config, Buffer.from('{"ignoreKeys": ["metadata"]}'));
+    try {
+      const found = await waitForRules(document.uri, ['unknown-setting']);
+      assert.equal(document.getText(found[0]!.range), '"made_up"');
+    } finally {
+      await vscode.workspace.fs.delete(config);
+    }
+  });
+
   it('updates while typing', async () => {
     const document = await open('orca-process.json');
     const [invalid] = await waitForRules(document.uri, ALL_RULES);

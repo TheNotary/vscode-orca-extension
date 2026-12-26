@@ -21,6 +21,17 @@ To fix presets on save:
 | `orcaLint.exclude` | `**/node_modules/**`, `**/orca-schema.json` | Files that are never presets |
 | `orcaLint.slicerPath` | empty | Path to the OrcaSlicer executable. When empty, it is looked up on the PATH and in the default install locations |
 
+The extension also reads `.orcalintrc.json` from the workspace folder. Add
+`ignoreKeys` to allow custom preset keys by exact name:
+
+```json
+{
+	"ignoreKeys": ["metadata"]
+}
+```
+
+This suppresses only the `unknown-setting` warning for those keys.
+
 The kind of preset comes from the file's `type`: `process`, `filament` or `machine`.
 
 The schema comes from the installed OrcaSlicer and is cached until the executable changes. If OrcaSlicer cannot export it, a bundled schema is used. Run **Orca Lint: Refresh Schema from OrcaSlicer** to try again. OrcaSlicer is never started from an untrusted workspace.

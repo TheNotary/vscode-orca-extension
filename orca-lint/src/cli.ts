@@ -4,12 +4,9 @@ import { relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { glob } from 'tinyglobby';
 import { fix, lint, type Problem } from './lint.js';
+import { CONFIG_FILE, DEFAULT_INCLUDE, readConfig, type Config } from './config.js';
 import { loadSchema } from './provider.js';
 import { OrcaSchema } from './schema.js';
-
-const CONFIG_FILE = '.orcalintrc.json';
-const DEFAULT_INCLUDE = ['**/orca-*.json', '**/mat-*.json'];
-const DEFAULT_EXCLUDE = ['**/node_modules/**', '**/orca-schema.json'];
 
 const HELP = `Usage: orca-lint [options] [files, directories or globs...]
 
@@ -27,19 +24,14 @@ Options:
   -v, --version         Show the version
 
 Configuration:
-  ${CONFIG_FILE} in the current directory can set "include" and "exclude",
-  both lists of globs.
+  ${CONFIG_FILE} in the current directory can set "include" and "exclude"
+  lists of globs, and "ignoreKeys", a list of exact preset keys to allow.
 
 Exit codes:
   0  No errors (there may be warnings)
   1  At least one error
   2  orca-lint could not run
 `;
-
-interface Config {
-  include: string[];
-  exclude: string[];
-}
 
 interface FileResult {
   file: string;
@@ -75,7 +67,8 @@ async function main(args: string[]): Promise<number> {
     throw new Error(`Unknown format "${values.format}". Expected text or json.`);
   }
 
-  const files = await findFiles(positionals, await readConfig());
+  const config = await readConfig();
+  const files = await findFiles(positionals, config);
   if (files.length === 0) {
     if (positionals.length > 0) {
       throw new Error(`No files match ${positionals.join(' ')}.`);
@@ -99,48 +92,12 @@ async function main(args: string[]): Promise<number> {
 
   const results: FileResult[] = [];
   for (const file of files) {
-    results.push(await checkFile(file, schema, values.fix));
+    results.push(await checkFile(file, schema, values.fix, config));
   }
   process.stdout.write(
     values.format === 'json' ? `${JSON.stringify(results, null, 2)}\n` : formatText(results, values.fix),
   );
   return results.some(({ problems }) => problems.some(({ severity }) => severity === 'error')) ? 1 : 0;
-}
-
-async function readConfig(): Promise<Config> {
-  let text: string;
-  try {
-    text = await readFile(CONFIG_FILE, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { include: DEFAULT_INCLUDE, exclude: DEFAULT_EXCLUDE };
-    }
-    throw error;
-  }
-
-  let config: unknown;
-  try {
-    config = JSON.parse(text);
-  } catch (error) {
-    throw new Error(`${CONFIG_FILE} is not valid JSON: ${(error as Error).message}`);
-  }
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) {
-    throw new Error(`${CONFIG_FILE} must hold a JSON object.`);
-  }
-  const { include = DEFAULT_INCLUDE, exclude = DEFAULT_EXCLUDE, ...rest } = config as Record<string, unknown>;
-  // The slicer's path is not accepted here: a repository must not choose what gets executed.
-  const unknown = Object.keys(rest).filter((key) => key !== '$schema');
-  if (unknown.length > 0) {
-    throw new Error(`${CONFIG_FILE} has unknown options: ${unknown.join(', ')}.`);
-  }
-  if (!isStringList(include) || !isStringList(exclude)) {
-    throw new Error(`"include" and "exclude" in ${CONFIG_FILE} must be lists of globs.`);
-  }
-  return { include, exclude };
-}
-
-function isStringList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 async function findFiles(paths: string[], config: Config): Promise<string[]> {
@@ -164,7 +121,7 @@ async function findFiles(paths: string[], config: Config): Promise<string[]> {
   return [...files].sort();
 }
 
-async function checkFile(path: string, schema: OrcaSchema, shouldFix: boolean): Promise<FileResult> {
+async function checkFile(path: string, schema: OrcaSchema, shouldFix: boolean, config: Config): Promise<FileResult> {
   let text = await readFile(path, 'utf8');
   let fixed = false;
   if (shouldFix) {
@@ -178,7 +135,7 @@ async function checkFile(path: string, schema: OrcaSchema, shouldFix: boolean): 
   return {
     file: relative(process.cwd(), path),
     fixed,
-    problems: lint(text, schema).map(({ fix: edits, ...problem }) => ({
+    problems: lint(text, schema, { ignoreKeys: config.ignoreKeys }).map(({ fix: edits, ...problem }) => ({
       ...problem,
       ...position(text, problem.offset),
       fixable: edits !== undefined,

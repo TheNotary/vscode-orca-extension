@@ -28,9 +28,13 @@ export interface Problem {
   fix?: TextEdit[];
 }
 
+export interface LintOptions {
+  ignoreKeys?: readonly string[];
+}
+
 const NUMBER = /^\s*-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?\s*(%?)\s*$/i;
 
-export function lint(text: string, schema: OrcaSchema): Problem[] {
+export function lint(text: string, schema: OrcaSchema, options: LintOptions = {}): Problem[] {
   const document = parsePreset(text);
   if (document.isSchema) {
     return [];
@@ -78,7 +82,7 @@ export function lint(text: string, schema: OrcaSchema): Problem[] {
 
   const plan = planFixes(document, schema);
   for (const entry of document.entries) {
-    const found = lintEntry(entry, type, document, schema);
+    const found = lintEntry(entry, type, document, schema, options);
     const fix = plan.entries.get(entry.index);
     // One fix covers the whole entry, so it goes with every deprecation reported on it.
     for (const item of found) {
@@ -116,10 +120,14 @@ function lintEntry(
   type: PresetType,
   document: PresetDocument,
   schema: OrcaSchema,
+  options: LintOptions,
 ): Problem[] {
   const { key, keyNode, valueNode } = entry;
   const setting = schema.setting(type, key);
   if (!setting) {
+    if (options.ignoreKeys?.includes(key)) {
+      return [];
+    }
     return [problem('unknown-setting', 'warning', `${schema.unknownMessage(type)} ("${key}")`, keyNode)];
   }
   if (setting['x-orca-misplaced']) {

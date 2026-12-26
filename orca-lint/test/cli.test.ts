@@ -76,6 +76,16 @@ describe('orca-lint', () => {
     expect(files()).toEqual(['sub/other.json']);
   });
 
+  it('ignores configured unknown keys', () => {
+    write('orca-a.json', preset('filament', { metadata: 'custom', made_up: '1' }));
+    write('.orcalintrc.json', '{"ignoreKeys": ["metadata"]}');
+    const result = lint('--format', 'json');
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)[0].problems.map(({ rule }: { rule: string }) => rule)).toEqual([
+      'unknown-setting',
+    ]);
+  });
+
   it('exits with 2 when it cannot run', () => {
     expect(run('--nope').status).toBe(2);
     expect(lint('missing.json')).toMatchObject({ status: 2, stderr: expect.stringContaining('No files match') });

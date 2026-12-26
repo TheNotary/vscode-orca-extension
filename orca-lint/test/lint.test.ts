@@ -53,6 +53,17 @@ describe('lint', () => {
     ]);
   });
 
+  it('ignores configured unknown keys by exact name', () => {
+    const text = preset('filament', { metadata: 'custom', made_up: '1' });
+    expect(lint(text, schema, { ignoreKeys: ['metadata'] }).map(({ rule }) => rule)).toEqual([
+      'unknown-setting',
+    ]);
+    expect(lint(text, schema, { ignoreKeys: ['meta'] }).map(({ rule }) => rule)).toEqual([
+      'unknown-setting',
+      'unknown-setting',
+    ]);
+  });
+
   it.each([
     ['{"type": "process", "layer_height": }', ['syntax']],
     ['{"type": "process", // no\n "layer_height": "0.2"}', ['syntax']],
