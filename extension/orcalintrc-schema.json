@@ -7,11 +7,13 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "URL of the JSON Schema used to validate this file."
+      "description": "URL of the JSON Schema used to validate this file.",
+      "markdownDescription": "URL of the JSON Schema used to validate this file."
     },
     "include": {
       "type": "array",
       "description": "Glob patterns for preset files to lint, relative to the workspace folder.",
+      "markdownDescription": "Glob patterns for preset files to lint, relative to the workspace folder.",
       "items": {
         "type": "string"
       }
@@ -19,6 +21,7 @@
     "exclude": {
       "type": "array",
       "description": "Glob patterns for files to exclude from linting, relative to the workspace folder.",
+      "markdownDescription": "Glob patterns for files to exclude from linting, relative to the workspace folder.",
       "items": {
         "type": "string"
       }
@@ -26,6 +29,7 @@
     "ignoreKeys": {
       "type": "array",
       "description": "Exact preset keys to allow without an unknown-setting warning.",
+      "markdownDescription": "Exact preset keys to allow without an unknown-setting warning.",
       "items": {
         "type": "string"
       }

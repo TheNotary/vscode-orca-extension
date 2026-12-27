@@ -52,7 +52,27 @@ describe('in a trusted workspace', () => {
         ['include', 'exclude', 'ignoreKeys'].sort(),
       );
     } finally {
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
       await vscode.workspace.fs.delete(config);
+    }
+  });
+
+  it('describes .orcalintrc.json options on hover', async () => {
+    const directory = fixture('.config-hover');
+    const config = vscode.Uri.joinPath(directory, '.orcalintrc.json');
+    await vscode.workspace.fs.createDirectory(directory);
+    await vscode.workspace.fs.writeFile(
+      config,
+      Buffer.from('{"include": [], "exclude": [], "ignoreKeys": []}'),
+    );
+    try {
+      const document = await open('.config-hover/.orcalintrc.json');
+      assert.match(await hover(document, '"include"'), /Glob patterns for preset files to lint/);
+      assert.match(await hover(document, '"exclude"'), /Glob patterns for files to exclude/);
+      assert.match(await hover(document, '"ignoreKeys"'), /Exact preset keys to allow/);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      await vscode.workspace.fs.delete(directory, { recursive: true });
     }
   });
 

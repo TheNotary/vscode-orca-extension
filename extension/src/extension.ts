@@ -16,6 +16,11 @@ const SOURCE = 'orca-lint';
 const LINT_DELAY_MS = 200;
 const FIX_ALL = vscode.CodeActionKind.SourceFixAll.append('orcaLint');
 const SELECTOR: vscode.DocumentSelector = [{ language: 'json' }, { language: 'jsonc' }];
+const CONFIG_DESCRIPTIONS: Record<string, string> = {
+  include: 'Glob patterns for preset files to lint, relative to the workspace folder.',
+  exclude: 'Glob patterns for files to exclude from linting, relative to the workspace folder.',
+  ignoreKeys: 'Exact preset keys to allow without an unknown-setting warning.',
+};
 
 export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection(SOURCE);
@@ -164,6 +169,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.languages.registerHoverProvider(SELECTOR, {
       async provideHover(document, position) {
+        const configHover = configOptionHover(document, position);
+        if (configHover) {
+          return configHover;
+        }
         if (!(await isPreset(document, configFor))) {
           return undefined;
         }
@@ -296,6 +305,19 @@ export function activate(context: vscode.ExtensionContext): void {
 
 function slicerPath(): string | undefined {
   return vscode.workspace.getConfiguration('orcaLint').get<string>('slicerPath') || undefined;
+}
+
+function configOptionHover(
+  document: vscode.TextDocument,
+  position: vscode.Position,
+): vscode.Hover | undefined {
+  if (!document.fileName.endsWith('/.orcalintrc.json') && document.fileName !== '.orcalintrc.json') {
+    return undefined;
+  }
+  const range = document.getWordRangeAtPosition(position, /[A-Za-z_$][\w$]*/);
+  const option = range && document.getText(range);
+  const description = option && CONFIG_DESCRIPTIONS[option];
+  return description ? new vscode.Hover(new vscode.MarkdownString(description), range) : undefined;
 }
 
 async function isPreset(

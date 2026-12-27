@@ -1,5 +1,6 @@
 **
 !dist/**
+!orcalintrc-schema.json
 !package.json
 !README.md
 !LICENSE
