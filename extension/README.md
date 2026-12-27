@@ -13,26 +13,27 @@ To fix presets on save:
 "editor.codeActionsOnSave": { "source.fixAll.orcaLint": "explicit" }
 ```
 
-The extension writes configuration and preset linting details to the **Orca Lint** output channel. Use **View: Output**, then select **Orca Lint** to see the config path, loaded `ignoreKeys`, preset path, and diagnostic rules.
+The extension writes configuration and preset linting details to the **Orca Lint** output channel. Use **View: Output**, then select **Orca Lint** to see the config path, loaded options, preset path, and diagnostic rules.
+
+## Project configuration
+
+The extension and CLI use the workspace folder's `.orcalintrc.json` for preset discovery and lint options. `include` and `exclude` are glob lists relative to that workspace folder:
+
+```json
+{
+	"include": ["projects/**/stl/*.json"],
+	"exclude": ["**/node_modules/**", "**/orca-schema.json"],
+	"ignoreKeys": ["metadata"]
+}
+```
+
+When the file is absent, the defaults are `**/orca-*.json` and `**/mat-*.json`, with `**/node_modules/**` and `**/orca-schema.json` excluded. `ignoreKeys` suppresses only the `unknown-setting` warning for exact key names.
 
 ## Settings
 
 | Setting | Default | |
 |---|---|---|
-| `orcaLint.include` | `**/orca-*.json`, `**/mat-*.json` | Files to treat as presets |
-| `orcaLint.exclude` | `**/node_modules/**`, `**/orca-schema.json` | Files that are never presets |
 | `orcaLint.slicerPath` | empty | Path to the OrcaSlicer executable. When empty, it is looked up on the PATH and in the default install locations |
-
-The extension also reads `.orcalintrc.json` from the workspace folder. Add
-`ignoreKeys` to allow custom preset keys by exact name:
-
-```json
-{
-	"ignoreKeys": ["metadata"]
-}
-```
-
-This suppresses only the `unknown-setting` warning for those keys.
 
 The kind of preset comes from the file's `type`: `process`, `filament` or `machine`.
 

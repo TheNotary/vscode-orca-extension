@@ -40,14 +40,14 @@ describe('in a trusted workspace', () => {
     assert.equal(await hover(other, '"layer_height"'), '');
   });
 
-  it('follows the include setting', async () => {
-    const config = vscode.workspace.getConfiguration('orcaLint');
+  it('follows the include setting in .orcalintrc.json', async () => {
     const document = await open('other.json');
+    const config = fixture('.orcalintrc.json');
     try {
-      await config.update('include', ['other.json'], vscode.ConfigurationTarget.Workspace);
+      await vscode.workspace.fs.writeFile(config, Buffer.from('{"include": ["other.json"]}'));
       await waitForRules(document.uri, ['invalid-value']);
     } finally {
-      await config.update('include', undefined, vscode.ConfigurationTarget.Workspace);
+      await vscode.workspace.fs.delete(config);
     }
     await waitForRules(document.uri, []);
   });

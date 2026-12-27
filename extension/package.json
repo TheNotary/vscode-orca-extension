@@ -35,30 +35,6 @@
     "configuration": {
       "title": "Orca Lint",
       "properties": {
-        "orcaLint.include": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "default": [
-            "**/orca-*.json",
-            "**/mat-*.json"
-          ],
-          "description": "Glob patterns of the files to treat as OrcaSlicer presets.",
-          "scope": "resource"
-        },
-        "orcaLint.exclude": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "default": [
-            "**/node_modules/**",
-            "**/orca-schema.json"
-          ],
-          "description": "Glob patterns of files that are never treated as OrcaSlicer presets.",
-          "scope": "resource"
-        },
         "orcaLint.slicerPath": {
           "type": "string",
           "default": "",

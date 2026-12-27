@@ -4,6 +4,7 @@ import {
   loadSchema,
   parsePreset,
   readConfig,
+  type Config,
   type LintOptions,
   type OrcaSchema,
   type TextEdit,
@@ -20,6 +21,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const diagnostics = vscode.languages.createDiagnosticCollection(SOURCE);
   const output = vscode.window.createOutputChannel('Orca Lint');
   const timers = new Map<string, NodeJS.Timeout>();
+  const configs = new Map<string, Promise<Config>>();
   const shownWarnings = new Set<string>();
   let schema: Promise<OrcaSchema> | undefined;
 
@@ -48,27 +50,39 @@ export function activate(context: vscode.ExtensionContext): void {
     return schema;
   }
 
-  async function lintOptions(document: vscode.TextDocument): Promise<LintOptions> {
+  async function configFor(document: vscode.TextDocument): Promise<Config | undefined> {
     const folder = vscode.workspace.getWorkspaceFolder(document.uri);
     if (!folder) {
       output.appendLine(`Config: none; ${document.uri.fsPath} is outside a workspace.`);
-      return {};
+      return undefined;
     }
-    const configPath = vscode.Uri.joinPath(folder.uri, '.orcalintrc.json').fsPath;
-    output.appendLine(`Config: loading ${configPath}`);
-    try {
-      const config = await readConfig(folder.uri.fsPath);
-      output.appendLine(`Config: loaded ${configPath}; ignoreKeys=${JSON.stringify(config.ignoreKeys)}`);
-      return { ignoreKeys: config.ignoreKeys };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      output.appendLine(`Config: failed to load ${configPath}; ${message}`);
-      if (!shownWarnings.has(message)) {
-        shownWarnings.add(message);
-        void vscode.window.showWarningMessage(message);
-      }
-      return {};
+    const key = folder.uri.toString();
+    let config = configs.get(key);
+    if (!config) {
+      const configPath = vscode.Uri.joinPath(folder.uri, '.orcalintrc.json').fsPath;
+      output.appendLine(`Config: loading ${configPath}`);
+      config = readConfig(folder.uri.fsPath).then(
+        (value) => {
+          output.appendLine(`Config: loaded ${configPath}; ignoreKeys=${JSON.stringify(value.ignoreKeys)}`);
+          return value;
+        },
+        (error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          output.appendLine(`Config: failed to load ${configPath}; ${message}`);
+          if (!shownWarnings.has(message)) {
+            shownWarnings.add(message);
+            void vscode.window.showWarningMessage(message);
+          }
+          throw error;
+        },
+      );
+      configs.set(key, config);
     }
+    return config.catch(() => undefined);
+  }
+
+  async function lintOptions(document: vscode.TextDocument): Promise<LintOptions> {
+    return { ignoreKeys: (await configFor(document))?.ignoreKeys ?? [] };
   }
 
   async function reload(refresh: boolean): Promise<void> {
@@ -78,7 +92,7 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   async function update(document: vscode.TextDocument): Promise<void> {
-    if (!isPreset(document)) {
+    if (!(await isPreset(document, configFor))) {
       diagnostics.delete(document.uri);
       return;
     }
@@ -111,7 +125,10 @@ export function activate(context: vscode.ExtensionContext): void {
   }
 
   const configWatcher = vscode.workspace.createFileSystemWatcher('**/.orcalintrc.json');
-  const refreshConfig = () => vscode.workspace.textDocuments.forEach((document) => void update(document));
+  const refreshConfig = () => {
+    configs.clear();
+    vscode.workspace.textDocuments.forEach((document) => void update(document));
+  };
 
   context.subscriptions.push(
     diagnostics,
@@ -137,8 +154,6 @@ export function activate(context: vscode.ExtensionContext): void {
         if (schema) {
           void reload(false);
         }
-      } else if (event.affectsConfiguration('orcaLint')) {
-        vscode.workspace.textDocuments.forEach((document) => void update(document));
       }
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
@@ -149,7 +164,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.languages.registerHoverProvider(SELECTOR, {
       async provideHover(document, position) {
-        if (!isPreset(document)) {
+        if (!(await isPreset(document, configFor))) {
           return undefined;
         }
         const offset = document.offsetAt(position);
@@ -171,7 +186,7 @@ export function activate(context: vscode.ExtensionContext): void {
           SELECTOR,
           {
             async provideCompletionItems(document, position) {
-              if (!isPreset(document)) {
+              if (!(await isPreset(document, configFor))) {
                 return undefined;
               }
 
@@ -219,7 +234,7 @@ export function activate(context: vscode.ExtensionContext): void {
       SELECTOR,
       {
         async provideCodeActions(document, range, { only }) {
-          if (!isPreset(document)) {
+          if (!(await isPreset(document, configFor))) {
             return [];
           }
           const current = await getSchema();
@@ -260,7 +275,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.commands.registerCommand('orcaLint.fixAll', async () => {
       const document = vscode.window.activeTextEditor?.document;
-      if (!document || !isPreset(document)) {
+      if (!document || !(await isPreset(document, configFor))) {
         void vscode.window.showInformationMessage('Open an OrcaSlicer preset to fix it.');
         return;
       }
@@ -283,12 +298,21 @@ function slicerPath(): string | undefined {
   return vscode.workspace.getConfiguration('orcaLint').get<string>('slicerPath') || undefined;
 }
 
-function isPreset(document: vscode.TextDocument): boolean {
+async function isPreset(
+  document: vscode.TextDocument,
+  configFor: (document: vscode.TextDocument) => Promise<Config | undefined>,
+): Promise<boolean> {
   if (vscode.languages.match(SELECTOR, document) === 0) {
     return false;
   }
-  const config = vscode.workspace.getConfiguration('orcaLint', document);
   const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+  if (!folder) {
+    return false;
+  }
+  const config = await configFor(document);
+  if (!config) {
+    return false;
+  }
   const matches = (globs: string[]) =>
     globs.some(
       (glob) =>
@@ -297,7 +321,7 @@ function isPreset(document: vscode.TextDocument): boolean {
           document,
         ) > 0,
     );
-  return matches(config.get<string[]>('include', [])) && !matches(config.get<string[]>('exclude', []));
+  return matches(config.include) && !matches(config.exclude);
 }
 
 function toDiagnostics(
