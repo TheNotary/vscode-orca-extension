@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TheNotary/vscode-orca-extension/orcalintrc-schema.json",
+  "title": "Orca Lint configuration",
+  "description": "Configuration for Orca Lint preset discovery and linting.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "URL of the JSON Schema used to validate this file."
+    },
+    "include": {
+      "type": "array",
+      "description": "Glob patterns for preset files to lint, relative to the workspace folder.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "exclude": {
+      "type": "array",
+      "description": "Glob patterns for files to exclude from linting, relative to the workspace folder.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ignoreKeys": {
+      "type": "array",
+      "description": "Exact preset keys to allow without an unknown-setting warning.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

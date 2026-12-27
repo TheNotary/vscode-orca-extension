@@ -40,6 +40,42 @@ describe('in a trusted workspace', () => {
     assert.equal(await hover(other, '"layer_height"'), '');
   });
 
+  it('suggests options in .orcalintrc.json', async () => {
+    const config = fixture('.orcalintrc.json');
+    await vscode.workspace.fs.writeFile(config, Buffer.from('{}'));
+    try {
+      const document = await open('.orcalintrc.json');
+      const items = await completions(document, new vscode.Position(0, 1));
+      const labels = items.map(({ label }) => (typeof label === 'string' ? label : label.label));
+      assert.deepEqual(
+        labels.filter((label) => ['include', 'exclude', 'ignoreKeys'].includes(label)).sort(),
+        ['include', 'exclude', 'ignoreKeys'].sort(),
+      );
+    } finally {
+      await vscode.workspace.fs.delete(config);
+    }
+  });
+
+  it('reports invalid .orcalintrc.json options', async () => {
+    const config = fixture('.orcalintrc.json');
+    await vscode.workspace.fs.writeFile(
+      config,
+      Buffer.from('{"include": [1], "made_up": true}'),
+    );
+    try {
+      const document = await open('.orcalintrc.json');
+      const found = await waitFor('config diagnostics', () => {
+        const diagnostics = vscode.languages.getDiagnostics(document.uri);
+        return diagnostics.length >= 2 ? diagnostics : undefined;
+      });
+      assert.ok(found.some(({ message }) => message.includes('string')));
+      assert.ok(found.some(({ message }) => message.includes('made_up')));
+      assert.deepEqual(problems(document.uri), []);
+    } finally {
+      await vscode.workspace.fs.delete(config);
+    }
+  });
+
   it('follows the include setting in .orcalintrc.json', async () => {
     const document = await open('other.json');
     const config = fixture('.orcalintrc.json');

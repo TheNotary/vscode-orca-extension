@@ -27,6 +27,8 @@ The extension and CLI use the workspace folder's `.orcalintrc.json` for preset d
 }
 ```
 
+When `.orcalintrc.json` is open in VS Code, the extension provides completion for `include`, `exclude`, and `ignoreKeys`, and reports errors for unknown options or values that are not lists of strings.
+
 When the file is absent, the defaults are `**/orca-*.json` and `**/mat-*.json`, with `**/node_modules/**` and `**/orca-schema.json` excluded. `ignoreKeys` suppresses only the `unknown-setting` warning for exact key names.
 
 ## Settings

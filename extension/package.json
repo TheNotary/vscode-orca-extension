@@ -43,6 +43,14 @@
         }
       }
     },
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "**/.orcalintrc.json"
+        ],
+        "url": "./orcalintrc-schema.json"
+      }
+    ],
     "commands": [
       {
         "command": "orcaLint.fixAll",
